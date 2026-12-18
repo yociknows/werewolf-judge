@@ -67,6 +67,7 @@ body.night #app>.foot{background:linear-gradient(transparent,#000 14px)}
 #k{width:100%;min-height:56px;font-size:17px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:0 14px;margin-bottom:10px}#k::placeholder{color:var(--dim)}
 .yn{display:grid;grid-template-columns:1fr 1fr;gap:12px}.yn button{min-height:104px;font-size:32px}
 .seatx{color:var(--moon)}
+.sys{color:var(--moon);font-size:19px}
 .pass{font-size:30px;min-height:88px}.pass small{display:block;font-size:15px;font-weight:600}#clock{font-size:40px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}#clock.red{color:var(--blood)}
 .say{text-align:center}.say .seat{font-size:130px}.say .seat span{display:block;margin:6px 0 10px}.say .seat span{font-size:26px}
 .speech{color:var(--text);font-size:21px;line-height:1.7}
@@ -213,10 +214,11 @@ async function night(resumed){
  const turn=async(role,o)=>{
   const t0=Date.now(); let v=null;
   if(roleAlive(role)&&!isNpc(seatOf(role)))v=await act(o);
-  else{show({moon:CFG.secs});if(roleAlive(role))v=NPC[role](seatOf(role))}
-  return [v,()=>wait(Math.max(2,CFG.secs-(Date.now()-t0)/1000))];
+  else{show({moon:CFG.secs,sys:1});if(roleAlive(role))v=NPC[role](seatOf(role))}
+  const human=roleAlive(role)&&!isNpc(seatOf(role)), len=CFG.secs*(.5+Math.random()*.5);
+  return [v,()=>wait(human?1:Math.max(1,len-(Date.now()-t0)/1000))]; // 真人選完立刻接「請閉眼」；NPC／已出局則停頓隨機秒數
  };
- const close=async t=>{show({});await say(t);await wait(3)};
+ const close=async t=>{show({});await say(t);await wait(2)};
  S.screen='night';ui={};render();keepAwake();
  try{
   if(resumed){await say('繼續夜晚流程，請所有人閉眼。');await wait(3)}
@@ -225,10 +227,11 @@ async function night(resumed){
    const k=list[S.step]; save(); ui={cap:ui.cap};
    if(k==='open'){
     if(S.night===1){await say(S.deal?'身分確認完成。請把手機平放在桌子中央。':'身分登記完成。請把手機平放在桌子中央。');await wait(4)}
+    if(S.night>1){await say('請把手機放回桌子中央。');await wait(2)}
     await say('天黑請閉眼。');howl();await wait(CFG.howl?5.5:4);
    }
    if(k==='guard'){
-    await say('守衛請睜眼。請選擇今晚要守護的對象。');
+    await say('守衛請睜眼。'+(S.assist?'請在螢幕上選擇，今晚要守護的對象。':'請選擇今晚要守護的對象。'));
     if(S.assist){const [v,rest]=await turn('guard',{pick:'guard',title:'守護幾號？',none:'空守',ban:S.lastGuard?[S.lastGuard]:[]});S.rec.guard=v;show({});await rest()}
     else await timed();
     await close('守衛請閉眼。');
@@ -236,9 +239,11 @@ async function night(resumed){
    if(k==='wolf'){
     await say(S.night===1&&BOARDS[S.board].r.wolfking?'狼人請睜眼，狼王請一起睜眼，確認彼此的身分。':'狼人請睜眼。');
     const pack=alive().filter(isWolf);
-    const line='請選擇你們今晚要擊殺的目標。';
-    if(pack.some(x=>!isNpc(x))){const p=act({pick:'kill',title:'狼人請選擇擊殺目標',none:'空刀',mates:S.deal?seats().filter(isWolf):null});await say(line);S.rec.kill=await p}
-    else{show({moon:CFG.secs});await say(line);S.rec.kill=pack.length?NPC.wolf(pack[0]):0;await wait(CFG.secs+Math.random()*4)} // 只剩 NPC 狼：自動決定
+    const line='請選擇你們今晚要擊殺的目標。在螢幕上點號碼，再按確定。';
+    if(pack.some(x=>!isNpc(x))){const p=act({pick:'kill',title:'狼人請選擇擊殺目標',none:'空刀',mates:S.deal?seats().filter(isWolf):null});await say(line);
+     const nag=setInterval(()=>{if(my===run&&ui.pick==='kill'&&ui.resolve)speak('狼人請在螢幕上選擇目標，選好請按確定。');else if(my!==run||!ui.resolve)clearInterval(nag)},25000);
+     try{S.rec.kill=await p}finally{clearInterval(nag)}}
+    else{show({moon:CFG.secs,sys:1});await say(line);S.rec.kill=pack.length?NPC.wolf(pack[0]):0;await wait(CFG.secs+Math.random()*4)} // 只剩 NPC 狼：自動決定
     await close('狼人請閉眼。');
    }
    if(k==='witch'){
@@ -249,11 +254,11 @@ async function night(resumed){
      const auto=S.alive[w-1]&&isNpc(w)?NPC.witch(w):null;
      // 邊念邊可以按；女巫已出局或是 NPC 時，語音與停頓完全相同
      const ask=async(step,text)=>{
-      const t0=Date.now(), p=human?act({witch:step}):null; if(!human)show({moon:half});
-      await say(text); const v=p?await p:0; show({}); await wait(Math.max(1.5,half-(Date.now()-t0)/1000)); return v;
+      const t0=Date.now(), p=human?act({witch:step}):null; if(!human)show({moon:half,sys:1});
+      await say(text); const v=p?await p:0; show({}); await wait(human?.6:Math.max(1,half*(.5+Math.random()*.5)-(Date.now()-t0)/1000)); return v;
      };
-     const sv=await ask('save','今晚他被殺了。你要使用解藥嗎？'); S.rec.save=auto?auto.save:!!sv;
-     const po=await ask('poison','你要使用毒藥嗎？'); S.rec.poison=auto?auto.poison:po||0;
+     const sv=await ask('save','請看螢幕，今晚他被殺了。你要使用解藥嗎？請按，要，或不要。'); S.rec.save=auto?auto.save:!!sv;
+     const po=await ask('poison','你要使用毒藥嗎？要的話，請選擇號碼。'); S.rec.poison=auto?auto.poison:po||0;
     }
     else{
      const info={victim:roleAlive('witch')?S.rec.kill:-1};
@@ -263,14 +268,14 @@ async function night(resumed){
     await close('女巫請閉眼。');
    }
    if(k==='seer'){
-    await say('預言家請睜眼。請選擇今晚要查驗的對象。');
+    await say('預言家請睜眼。'+(S.assist?'請在螢幕上選擇，今晚要查驗的對象。':'請選擇今晚要查驗的對象。'));
     if(S.assist){const [v,rest]=await turn('seer',{pick:'seer',title:'查驗幾號？',ban:[seatOf('seer')]});
      if(v){S.rec.seer=v;const me=seatOf('seer');if(isNpc(me))(S.know[me]=S.know[me]||[]).push({n:v,w:isWolf(v),d:S.night});else{show({check:v});await wait(4)}}await rest()}
     else await timed();
     await close('預言家請閉眼。');
    }
    if(k==='hunter'){
-    await say('獵人請睜眼。請確認你的開槍狀態。');
+    await say('獵人請睜眼。請'+(S.assist?'看螢幕，':'')+'確認你的開槍狀態。');
     show({moon:CFG.secs,gun:S.assist&&roleAlive('hunter')?(S.rec.poison===seatOf('hunter')?'no':'yes'):''});await wait(CFG.secs);
     await close('獵人請閉眼。');
    }
@@ -284,7 +289,7 @@ async function night(resumed){
      if(sv)S.usedSave=true; if(poison)S.usedPoison=true; S.lastGuard=S.rec.guard||0;
     }
     S.log.push({night:S.night,kill:S.rec.kill,assist:S.assist,rec:Object.assign({},S.rec)});
-    ui={};if(S.assist)return dawnDone(dead.sort((x,y)=>x-y));go('dawn',{});return;
+    ui={};if(S.assist)return dawnDone(dead.sort((x,y)=>x-y));go('dawn',{});tell('請在螢幕上勾選，昨晚出局的玩家。沒有人出局，請按平安夜。');return;
    }
    S.step++;
   }
@@ -301,7 +306,7 @@ function winner(phase){
  if(wolvesDead&&side)return phase==='day'?'wolf':'good'; // 夜間同時達成：狼刀在先
  return wolvesDead?'good':side?'wolf':'';
 }
-function leave(phase,next){const w=winner(phase);if(w){run++;go('end',{win:w,back:S.screen,reveal:false});speak('遊戲結束。'+(w==='good'?'好人陣營獲勝。':'狼人陣營獲勝。'))}else next()}
+function leave(phase,next){const w=winner(phase);if(w){run++;go('end',{win:w,back:S.screen,reveal:false});tell('遊戲結束。',w==='good'?'好人陣營獲勝。':'狼人陣營獲勝。','大家一起來看，請按公布所有身分。')}else next()}
 
 /* ===== NPC（離線規則式：只用公開資訊＋自己的身分資訊） ===== */
 const isNpc=n=>!!S.npc&&n>S.n-S.npc;
@@ -517,6 +522,9 @@ async function aiCall(me,pk){
 }
 const hear=()=>{hearing=aiCall(0).finally(()=>hearing=null)}; // 背景只聽，不發言
 
+/* ===== 上帝旁白：換畫面就開口；再換畫面會自動打斷上一句 ===== */
+async function tell(...lines){const my=++run;for(const l of lines){if(!l)continue;await speak(l);if(my!==run)return false}return true}
+const seatSay=a=>a.map(n=>n+'號').join('、');
 /* ===== 天亮公布 ===== */
 async function dawnDone(d){
  d.forEach(n=>{S.alive[n-1]=false;S.nd.push({n,d:S.night})}); S.first=d; S.last=d.slice();
@@ -569,7 +577,7 @@ function nextTalk(){
  const t=S.talk; t.text=''; do t.i++; while(t.i<t.order.length&&!S.alive[t.order[t.i]-1]);
  if(t.i<t.order.length)enterTalk(); else endTalk();
 }
-function endTalk(){recStop();run++;if(aiOn()&&(recJob||clips.length)&&!hearing&&alive().some(isNpc))hear();synth&&synth.cancel();const pk=S.talk.pk;go('talkdone');speak(pk?'PK 發言結束，請重新投票。':'發言結束，請開始投票。')}
+function endTalk(){recStop();if(aiOn()&&(recJob||clips.length)&&!hearing&&alive().some(isNpc))hear();synth&&synth.cancel();const pk=S.talk.pk;go('talkdone');tell(pk?'PK 發言結束。':'發言結束，現在開始投票。','請按開始傳遞投票，手機會依照號碼順序傳遞。')}
 const NT={seer:'跳預言家',wolf:'查殺',good:'金水',sus:'懷疑'};
 
 /* ===== 投票 ===== */
@@ -577,6 +585,11 @@ function startVote(cands,pk){
  let voters=alive(); if(pk){const v=voters.filter(n=>!cands.includes(n));if(v.length)voters=v}
  const hv=voters.filter(n=>!isNpc(n));
  go(hv.length?'pass':'votedone',{cands,voters,hv,vi:0,votes:{},pk:!!pk});
+ hv.length?tell(`${pk?`PK 對象是，${seatSay(cands)}。`:''}請把手機交給 ${hv[0]} 號，秘密投票。`):voteDone();
+}
+async function voteDone(){ // 全員投完：叫大家圍過來，倒數後自動開票
+ if(!await tell('全部投票完成。請把手機放在桌子中央，大家一起來看結果。','三。','二。','一。','開票。'))return;
+ if(S.screen==='votedone')ACT.open();
 }
 function finishVote(){
  S.voters.filter(isNpc).forEach(v=>S.votes[v]=npcVote(v,S.cands));
@@ -586,7 +599,10 @@ function finishVote(){
  S.log.push({day:S.night,pk:S.pk,votes:S.votes,out});
  S.ev=out?npcShots([{n:out,how:'vote'}]):[];
  go('result',{tally,topv:top,out});
- speak((out?`投票結束。${out}號玩家放逐出局。`:top.length?`${top.join('號、')}號平票。`:'全員棄票，無人出局。')+S.ev.map(e=>e+'出局。').join(''));
+ const by=Object.keys(tally).map(Number).sort((a,b)=>tally[b]-tally[a]||a-b), ab=S.voters.filter(v=>!S.votes[v]), gun=BOARDS[S.board].r.hunter;
+ tell(...by.map(t=>`${t}號，${tally[t]}票。由${seatSay(S.voters.filter(v=>S.votes[v]===t))}投出。`),ab.length?`棄票的是，${seatSay(ab)}。`:'',
+  out?`${out}號玩家，最高票，放逐出局。`:top.length?`${seatSay(top)}平票。`:'全員棄票，無人出局。',...S.ev.map(e=>e+'出局。'),
+  top.length>1?'請選擇，PK 重新投票，或直接進入下一夜。':out&&gun?'獵人或狼王要發動技能，請現在按。沒有的話，請按進入下一夜。':'請按，進入下一夜。');
 }
 
 /* ===== 畫面 ===== */
@@ -674,6 +690,7 @@ night(){
  else if(ui.gun)mid=`<div class="big ${ui.gun==='yes'?'green':'red'}">${ui.gun==='yes'?'可以開槍':'不能開槍'}</div>`;
  else{const k=steps()[S.step],hasArt=ui.cap&&ui.cap.includes('睜眼')&&CARDS[k]&&k!=='wolf';
   mid=`<div class="ncard">${hasArt?art(CARDS[k][0],k,1):back(1)}</div>${ui.moon?moon(ui.moon).replace('"moon"','"moon tiny"'):''}`}
+ if(ui.sys)mid+=`<p class="sys">這個角色由系統處理，不用按，請稍等</p>`;
  return t+`<div class="grow mid">${mid}</div><div class="caption" aria-live="polite">${ui.cap||''}</div>`},
 paused(){return bar(`第 ${S.night} 夜`,menu)+`<div class="grow mid"><h2>夜晚已暫停</h2><p>繼續後會從剛才的角色重新播報</p></div>`+foot(B('unpause','請大家閉眼，繼續','main'))},
 dawn(){const a=alive(),d=sel instanceof Set?sel:(sel=new Set());
@@ -746,34 +763,34 @@ const ACT={
   clips=[];aiFail=0;S={aiUsed:0,sp:[],board:CFG.board,n:total(b),reg:[],npc:CFG.npc,deal:dealing(),assist:CFG.assist||CFG.npc>0};
   if(S.deal){const d=shuffle(DECK.flatMap(r=>cardsOf(b,r).map(c=>[r,c])));S.roles=d.map(x=>x[0]);S.cards=d.map(x=>x[1]);S.pi=0;initGame()}
   go('regpass')},
- peekok(){S.pi++;if(S.pi<S.n-S.npc)go('regpass');else startNight()},
+ peekok(){S.pi++;if(S.pi<S.n-S.npc){go('regpass');tell(`請把手機傳給 ${S.pi+1} 號。`)}else startNight()},
  talk(){leave('day',startTalk)}, talknext(){nextTalk()}, talkagain(){enterTalk()}, talkskip(){endTalk()},
 
  resume(){audioOn();unlock('繼續遊戲。');ui={};S=saved;if(S.npc)S.deal=true;if(S.screen==='night')S.screen='paused';if(S.screen==='reg'||S.screen==='peek')S.screen='regpass';if(S.screen==='ballot')S.screen='pass';go(S.screen);if(S.screen==='talk')enterTalk()},
- regopen(){go(S.deal?'peek':'reg')}, role(v){sel=v;render()},
+ regopen(){go(S.deal?'peek':'reg');tell(S.deal?'請記住你的身分，記好請把牌蓋上。':'請點選你抽到的角色，再按確認。')}, role(v){sel=v;render()},
  regok(){S.reg.push(sel);
-  if(S.reg.length<S.n)return go('regpass');
+  if(S.reg.length<S.n){go('regpass');return tell(`請把手機傳給 ${S.reg.length+1} 號。`)}
   const b=BOARDS[S.board].r, ok=ORDER.every(r=>S.reg.filter(x=>x===r).length===(b[r]||0));
-  if(!ok){S.reg=[];return go('regbad')}
+  if(!ok){S.reg=[];go('regbad');return tell('登記的張數不符，有人按錯了。請全員從一號重新登記。')}
   S.roles=S.reg;initGame();startNight()},
- regagain(){go('regpass',{reg:[]})},
+ regagain(){go('regpass',{reg:[]});tell('請把手機傳給 1 號，重新登記。')},
  sel(v){v=+v;if(S.screen==='dawn'){sel.has(v)?sel.delete(v):sel.add(v)}else sel=v;render()},
  wsave(){answer(1)}, wans(v){answer(+v)}, waim(){ui.aim=!ui.aim;sel=null;render()},
  done(){answer(sel)},
  pause(){pauseNight()}, unpause(){audioOn();unlock(' ');night(true)},
  dawnok(){dawnDone([...sel].sort((a,b)=>a-b))},
  vote(){run++;synth&&synth.cancel();S.talk&&S.talk.pk?startVote(S.topv.filter(n=>S.alive[n-1]),true):leave('day',()=>startVote(alive()))}, tonight(){leave('day',startNight)},
- voteopen(){go('ballot')},
- voteok(){S.votes[S.hv[S.vi]]=sel;S.vi++;go(S.vi<S.hv.length?'pass':'votedone')},
+ voteopen(){go('ballot');tell('請選擇你要投的號碼，再按確認投票。')},
+ voteok(){S.votes[S.hv[S.vi]]=sel;S.vi++;if(S.vi<S.hv.length){go('pass');tell(`投票完成。請把手機傳給 ${S.hv[S.vi]} 號。`)}else{go('votedone');voteDone()}},
  async open(){if(ui.busy)return;ui.busy=1;const g=S;if(hearing)await Promise.race([hearing,new Promise(r=>setTimeout(r,8000))]);if(S!==g||S.screen!=='votedone')return;ui.busy=0;S.last=[];finishVote()}, pk(){go('talk',{talk:{order:S.topv.filter(n=>S.alive[n-1]),i:0,pk:true}});enterTalk('平票 PK。')}, next(){leave('vote',startNight)},
- endback(){go(S.back)}, reveal(){go('end',{reveal:true})},
+ endback(){go(S.back)}, reveal(){go('end',{reveal:true});tell('現在公布身分。',...['wolf','wolfking',...GODS].filter(x=>S.roles.includes(x)).map(x=>`${ROLE[x]}是，${seatSay(seats().filter(n=>S.roles[n-1]===x))}。`),'其他人都是平民。謝謝大家。')},
  home(){run++;hush();recStop();clips=[];recJob=null;S={screen:'home'};saved=null;save();ui={};render()},
  menu(){sheet({t:'menu'})}, quit(){sheet({t:'quit'})}, quitok(){sheet(null);run++;synth&&synth.cancel();ACT.home()}, close(){sheet(null)},
  fix(){sheet({t:'fix',a:S.alive.slice()})}, fixt(v){sh.a[v-1]=!sh.a[v-1];sheet(sh)},
  fixok(){S.alive=sh.a;if(S.last)S.last=S.last.filter(n=>!S.alive[n-1]);const voting=['pass','ballot','votedone'].includes(S.screen);sheet(null);
   if(voting)startVote(S.pk?S.cands.filter(n=>S.alive[n-1]):alive(),S.pk);else{save();render()}}, // 投票中改存活 → 重新投票
  shoot(){sheet({t:'shoot',n:0})}, shoott(v){sh.n=+v;sheet(sh)},
- shootok(){const n=sh.n;S.alive[n-1]=false;S.last=[...S.last,n];const ev=npcShots([{n,how:'shot'}]);S.ev=[...(S.ev||[]),...ev];sheet(null);save();render();speak(`${n}號玩家被帶走出局。`+ev.map(e=>e+'出局。').join(''))}
+ shootok(){const n=sh.n;S.alive[n-1]=false;S.last=[...S.last,n];const ev=npcShots([{n,how:'shot'}]);S.ev=[...(S.ev||[]),...ev];sheet(null);save();render();(['day','talk'].includes(S.screen)?speak:tell)(`${n}號玩家被帶走出局。`+ev.map(e=>e+'出局。').join(''))}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled){ACT[b.dataset.a](b.dataset.v,e);playing()?keepAwake():letSleep()}}); // 每次點擊都確認常亮仍有效
 document.addEventListener('change',e=>{const k=e.target.dataset.c;if(k){cfg({[k]:k==='voice'?e.target.value:+e.target.value});if(k==='rate'||k==='voice')ACT.test()}});

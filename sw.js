@@ -1,5 +1,5 @@
 // 改版時把版本號 +1，舊快取會自動清除
-const CACHE = 'werewolf-judge-v15';
+const CACHE = 'werewolf-judge-v17';
 const CARDS = ['01','02','03','04','05','06','07','08','09','10','11','12','back'].flatMap(n => [`./cards/${n}.webp`, `./cards/${n}s.webp`]);
 const FILES = ['./', './manifest.json', ...CARDS]; // index.html 以 ./ 快取，避開部分主機的轉址
 
